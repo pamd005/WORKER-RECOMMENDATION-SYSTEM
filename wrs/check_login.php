@@ -1,28 +1,44 @@
-<?php 
-		include("connection.php");
+<?php
+session_start();
+include("connection.php");
 
-		session_start();
-       
-	 	$mobile =  $_POST['mobile'];
- 		$password =  $_POST['password'];
+$mobile = trim($_POST['mobile'] ?? '');
+$password = $_POST['password'] ?? '';
 
-	 	$query = "SELECT * FROM tbl_workers where mobile='$mobile' AND password='$password'";
-		$result=mysqli_query($con, $query);
-		$row  = mysqli_fetch_array($result);
- 		
-     
-		if(is_array($row))
-		{
-			
-				$_SESSION["worker_id"] = $row['worker_id'];
-       			
-       			
-			  header("Location:dashboard.php?status=success");
-		}
-		else
-		{	
+if ($mobile === '' || $password === '') {
+    header("Location: login.php?status=failed");
+    exit;
+}
 
-		 	header("Location:login.php?status=failed");
-		 }
+$stmt = mysqli_prepare($con, "SELECT worker_id, password FROM tbl_workers WHERE mobile = ?");
+mysqli_stmt_bind_param($stmt, "s", $mobile);
+mysqli_stmt_execute($stmt);
+$result = mysqli_stmt_get_result($stmt);
+$row = mysqli_fetch_assoc($result);
+mysqli_stmt_close($stmt);
 
-  ?> 
+$valid = false;
+if ($row) {
+    if (password_verify($password, $row['password'])) {
+        $valid = true;
+    } elseif (hash_equals($row['password'], $password)) {
+        // Fallback for legacy plaintext rows; upgrade to hashed password
+        $valid = true;
+        $newHash = password_hash($password, PASSWORD_DEFAULT);
+        $upd = mysqli_prepare($con, "UPDATE tbl_workers SET password = ? WHERE worker_id = ?");
+        mysqli_stmt_bind_param($upd, "si", $newHash, $row['worker_id']);
+        mysqli_stmt_execute($upd);
+        mysqli_stmt_close($upd);
+    }
+}
+
+if ($valid) {
+    session_regenerate_id(true);
+    $_SESSION["worker_id"] = (int)$row['worker_id'];
+    header("Location: dashboard.php?status=success");
+    exit;
+}
+
+header("Location: login.php?status=failed");
+exit;
+?>

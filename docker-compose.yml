@@ -1,0 +1,37 @@
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: wrs_mayu
+      MYSQL_USER: wrs_user
+      MYSQL_PASSWORD: wrs_pass
+      MYSQL_ROOT_PASSWORD: root_password
+    volumes:
+      - ./database/wrs_mayu.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot_password"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    environment:
+      DB_HOST: db
+      DB_USER: wrs_user
+      DB_PASS: wrs_pass
+      DB_NAME: wrs_mayu
+      DB_PORT: "3306"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./wrs:/var/www/html
+
+volumes:
+  mysql_data:

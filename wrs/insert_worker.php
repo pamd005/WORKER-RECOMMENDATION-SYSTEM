@@ -1,24 +1,33 @@
-<?php 
-		include("connection.php");
+<?php
+include("connection.php");
 
-	 	$name =  $_POST['name'];
-        $password =  $_POST['password'];
-	 	$mobile =  $_POST['mobile'];
+$name = trim($_POST['name'] ?? '');
+$mobile = trim($_POST['mobile'] ?? '');
+$password = $_POST['password'] ?? '';
 
+if ($name === '' || $mobile === '' || $password === '') {
+    header("Location: reg.php?status=invalid");
+    exit;
+}
 
-	 	$query = "SELECT * FROM tbl_workers where mobile='$mobile'";
-		$result=mysqli_query($con, $query);
+$stmt = mysqli_prepare($con, "SELECT worker_id FROM tbl_workers WHERE mobile = ?");
+mysqli_stmt_bind_param($stmt, "s", $mobile);
+mysqli_stmt_execute($stmt);
+mysqli_stmt_store_result($stmt);
+$exists = mysqli_stmt_num_rows($stmt) > 0;
+mysqli_stmt_close($stmt);
 
-		if(mysqli_num_rows($result)>0)
-		{
-			  header("Location:reg.php?status=failed");
-		}
-		else
-		{
-		 	$query = "INSERT INTO tbl_workers(name, mobile,password) VALUES('$name', '$mobile','$password')";
-			mysqli_query($con, $query);
+if ($exists) {
+    header("Location: reg.php?status=failed");
+    exit;
+}
 
-		 	header("Location:login.php");
-	 }
+$hashedPassword = password_hash($password, PASSWORD_DEFAULT);
+$ins = mysqli_prepare($con, "INSERT INTO tbl_workers (name, mobile, password) VALUES (?, ?, ?)");
+mysqli_stmt_bind_param($ins, "sss", $name, $mobile, $hashedPassword);
+mysqli_stmt_execute($ins);
+mysqli_stmt_close($ins);
 
-  ?> 
+header("Location: login.php?registered=1");
+exit;
+?>
