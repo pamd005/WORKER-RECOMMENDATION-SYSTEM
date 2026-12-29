@@ -51,7 +51,7 @@ if ($category_id > 0) {
                     <h2><?php echo htmlspecialchars($categoryTitle, ENT_QUOTES, 'UTF-8'); ?></h2>
                     <ul>
                         <li><a href="index.php">Home</a></li>
-                        <li><span>Worker Category</span></li>
+                        <li><span>Workers</span></li>
                     </ul>
                 </div>
             </div>
@@ -61,24 +61,28 @@ if ($category_id > 0) {
 
 <section class="team-area four pt-100 pb-70">
     <div class="container">
-        <div class="row text-center">
+        <div class="row">
             <?php if (mysqli_num_rows($result1) > 0): ?>
                 <?php while ($row = mysqli_fetch_assoc($result1)): ?>
-                    <div class="col-sm-3 col-lg-3">
-                        <div class="team-item">
-                            <div class="bottom">
-                                <h3><?php echo htmlspecialchars((string)$row['name'], ENT_QUOTES, 'UTF-8'); ?></h3>
-                                <span>Mobile- <?php echo htmlspecialchars((string)$row['mobile'], ENT_QUOTES, 'UTF-8'); ?></span>
-                                <span>Gender- <?php echo htmlspecialchars((string)($row['gender'] ?? 'N/A'), ENT_QUOTES, 'UTF-8'); ?></span>
-                                <span>Address- <?php echo htmlspecialchars((string)($row['address'] ?? 'N/A'), ENT_QUOTES, 'UTF-8'); ?></span>
-                                <span>Location- <?php echo htmlspecialchars((string)($row['lname'] ?? 'N/A'), ENT_QUOTES, 'UTF-8'); ?></span>
-                                <span>Years of Experience - <?php echo htmlspecialchars((string)($row['work_experience'] ?? '0'), ENT_QUOTES, 'UTF-8'); ?></span>
-                            </div>
+                    <div class="col-md-6 col-lg-4">
+                        <div class="wrs-worker-card">
+                            <h3><?php echo htmlspecialchars((string)$row['name'], ENT_QUOTES, 'UTF-8'); ?></h3>
+                            <ul class="wrs-worker-meta">
+                                <li><strong>Mobile:</strong> <span><?php echo htmlspecialchars((string)$row['mobile'], ENT_QUOTES, 'UTF-8'); ?></span></li>
+                                <li><strong>Gender:</strong> <span><?php echo htmlspecialchars((string)($row['gender'] ?? 'N/A'), ENT_QUOTES, 'UTF-8'); ?></span></li>
+                                <li><strong>Location:</strong> <span><?php echo htmlspecialchars((string)($row['lname'] ?? 'N/A'), ENT_QUOTES, 'UTF-8'); ?></span></li>
+                                <li><strong>Address:</strong> <span><?php echo htmlspecialchars((string)($row['address'] ?? 'N/A'), ENT_QUOTES, 'UTF-8'); ?></span></li>
+                                <li><strong>Experience:</strong> <span><?php echo htmlspecialchars((string)($row['work_experience'] ?? '0'), ENT_QUOTES, 'UTF-8'); ?> yrs</span></li>
+                            </ul>
                         </div>
                     </div>
                 <?php endwhile; ?>
             <?php else: ?>
-                <h2>No Worker Found..</h2>
+                <div class="col-12 text-center py-4">
+                    <h3>No Worker Found</h3>
+                    <p class="text-muted mb-3">Try selecting a different category or location.</p>
+                    <a href="index.php" class="common-btn">Back to Search</a>
+                </div>
             <?php endif; ?>
         </div>
     </div>

@@ -1,11 +1,22 @@
 <?php
-session_start();
-include("connection.php");
+require_once("security.php");
+require_once("connection.php");
+
+if (!verify_csrf_token($_POST['csrf_token'] ?? null)) {
+    header("Location: login.php?status=csrf");
+    exit;
+}
+
+if (!check_login_rate_limit()) {
+    header("Location: login.php?status=rate_limited");
+    exit;
+}
 
 $mobile = trim($_POST['mobile'] ?? '');
 $password = $_POST['password'] ?? '';
 
 if ($mobile === '' || $password === '') {
+    record_failed_login();
     header("Location: login.php?status=failed");
     exit;
 }
@@ -22,7 +33,6 @@ if ($row) {
     if (password_verify($password, $row['password'])) {
         $valid = true;
     } elseif (hash_equals($row['password'], $password)) {
-        // Fallback for legacy plaintext rows; upgrade to hashed password
         $valid = true;
         $newHash = password_hash($password, PASSWORD_DEFAULT);
         $upd = mysqli_prepare($con, "UPDATE tbl_workers SET password = ? WHERE worker_id = ?");
@@ -33,12 +43,14 @@ if ($row) {
 }
 
 if ($valid) {
+    clear_login_attempts();
     session_regenerate_id(true);
     $_SESSION["worker_id"] = (int)$row['worker_id'];
     header("Location: dashboard.php?status=success");
     exit;
 }
 
+record_failed_login();
 header("Location: login.php?status=failed");
 exit;
 ?>

@@ -1,11 +1,17 @@
 <?php
-include("connection.php");
+require_once("security.php");
+require_once("connection.php");
+
+if (!verify_csrf_token($_POST['csrf_token'] ?? null)) {
+    header("Location: reg.php?status=invalid");
+    exit;
+}
 
 $name = trim($_POST['name'] ?? '');
 $mobile = trim($_POST['mobile'] ?? '');
 $password = $_POST['password'] ?? '';
 
-if ($name === '' || $mobile === '' || $password === '') {
+if ($name === '' || !is_valid_mobile($mobile) || strlen($password) < 6) {
     header("Location: reg.php?status=invalid");
     exit;
 }

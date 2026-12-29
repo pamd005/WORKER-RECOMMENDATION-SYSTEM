@@ -11,10 +11,14 @@ import hashlib
 import hmac
 import html
 import http.cookies
+import json
 import mimetypes
 import os
+import re
 import secrets
 import sqlite3
+import time
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -25,6 +29,9 @@ DB_PATH = BASE_DIR / "database" / "wrs_mayu.db"
 PORT = int(os.environ.get("PORT", "8000"))
 
 SESSIONS: dict[str, int] = {}
+CSRF_TOKENS: set[str] = set()
+LOGIN_ATTEMPTS: dict[str, list[float]] = {}
+MOBILE_RE = re.compile(r"^[0-9]{10,15}$")
 
 
 def hash_password(password: str) -> str:
@@ -128,7 +135,7 @@ def read_wrs_fragment(filename: str) -> str:
 
 def render_with_layout(body: str, worker_nav: bool = False) -> str:
     header = read_wrs_fragment("header_worker.php" if worker_nav else "header.php")
-    footer = read_wrs_fragment("footer.php")
+    footer = read_wrs_fragment("footer.php").replace("<?php echo date('Y'); ?>", str(datetime.now().year))
     return f"{header}\n{body}\n{footer}"
 
 
@@ -140,35 +147,86 @@ class WRSHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: object) -> None:
         print(f"[{self.address_string()}] {format % args}")
 
-    def _current_worker_id(self) -> int | None:
+    def _send_security_headers(self) -> None:
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+
+    def _get_cookie(self, name: str) -> str | None:
         cookie_header = self.headers.get("Cookie")
         if not cookie_header:
             return None
         cookie = http.cookies.SimpleCookie()
         cookie.load(cookie_header)
-        morsel = cookie.get("wrs_session")
-        if not morsel:
-            return None
-        return SESSIONS.get(morsel.value)
+        morsel = cookie.get(name)
+        return morsel.value if morsel else None
 
-    def _send_html(self, content: str, status: int = 200) -> None:
+    def _ensure_csrf_token(self) -> tuple[str, str | None]:
+        existing = self._get_cookie("wrs_csrf")
+        if existing and existing in CSRF_TOKENS:
+            return existing, None
+        token = secrets.token_hex(24)
+        CSRF_TOKENS.add(token)
+        return token, f"wrs_csrf={token}; Path=/; HttpOnly; SameSite=Lax"
+
+    def _verify_csrf(self, form: dict[str, str]) -> bool:
+        cookie_tok = self._get_cookie("wrs_csrf")
+        form_tok = form.get("csrf_token", "")
+        return bool(cookie_tok and form_tok and cookie_tok in CSRF_TOKENS and hmac.compare_digest(cookie_tok, form_tok))
+
+    def _check_rate_limit(self, max_attempts: int = 5, window_sec: int = 300) -> bool:
+        ip = self.client_address[0]
+        now = time.time()
+        recent = [t for t in LOGIN_ATTEMPTS.get(ip, []) if (now - t) < window_sec]
+        LOGIN_ATTEMPTS[ip] = recent
+        return len(recent) < max_attempts
+
+    def _record_failed_login(self) -> None:
+        ip = self.client_address[0]
+        LOGIN_ATTEMPTS.setdefault(ip, []).append(time.time())
+
+    def _clear_login_attempts(self) -> None:
+        LOGIN_ATTEMPTS.pop(self.client_address[0], None)
+
+    def _current_worker_id(self) -> int | None:
+        token = self._get_cookie("wrs_session")
+        return SESSIONS.get(token) if token else None
+
+    def _send_html(self, content: str, status: int = 200, set_cookie: str | None = None) -> None:
         data = content.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
+        self._send_security_headers()
+        if set_cookie:
+            self.send_header("Set-Cookie", set_cookie)
         self.end_headers()
         self.wfile.write(data)
 
     def _redirect(self, location: str, set_cookie: str | None = None) -> None:
         self.send_response(302)
         self.send_header("Location", location)
+        self._send_security_headers()
         if set_cookie:
             self.send_header("Set-Cookie", set_cookie)
         self.end_headers()
 
-    def _read_form(self) -> dict[str, str]:
+    def _send_json(self, payload: dict[str, object], status: int = 200) -> None:
+        data = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self._send_security_headers()
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _read_raw_body(self) -> bytes:
         length = int(self.headers.get("Content-Length", "0"))
-        raw = self.rfile.read(length).decode("utf-8", errors="replace")
+        return self.rfile.read(length)
+
+    def _read_form(self) -> dict[str, str]:
+        raw = self._read_raw_body().decode("utf-8", errors="replace")
         parsed = parse_qs(raw, keep_blank_values=True)
         return {k: v[0] for k, v in parsed.items()}
 
@@ -219,6 +277,10 @@ class WRSHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         path = urlparse(self.path).path
+        if path == "/chatbot.php":
+            self._handle_chatbot()
+            return
+
         form = self._read_form()
 
         if path == "/check_login.php":
@@ -233,7 +295,9 @@ class WRSHandler(BaseHTTPRequestHandler):
     def _handle_static_php(self, filename: str) -> None:
         raw = read_wrs_fragment(filename)
         cleaned = (
-            raw.replace('<?php include("header.php");?>', "")
+            raw.replace('<?php include("header.php"); ?>', "")
+            .replace('<?php include("header.php");?>', "")
+            .replace('<?php include("footer.php"); ?>', "")
             .replace('<?php include("footer.php");?>', "")
             .replace('<?php include("footer.php");', "")
         )
@@ -254,13 +318,14 @@ class WRSHandler(BaseHTTPRequestHandler):
         )
         cards = "".join(
             f"""
-            <div class="col-sm-3 col-lg-3">
+            <div class="col-sm-6 col-lg-4">
                 <a href="worker_category.php?category_id={c["category_id"]}">
-                    <div class="team-item">
-                        <div class="bottom">
-                            <h3>{esc(c["category_name"])}</h3>
-                            <span>View</span>
+                    <div class="wrs-category-card">
+                        <div class="wrs-category-icon">
+                            <i class="icofont-worker"></i>
                         </div>
+                        <h3>{esc(c["category_name"])}</h3>
+                        <span>View Workers &rarr;</span>
                     </div>
                 </a>
             </div>
@@ -269,57 +334,56 @@ class WRSHandler(BaseHTTPRequestHandler):
         )
 
         body = f"""
-        <div class="banner-area-two three">
-            <div class="page-title-area title-bg-eight">
-                <div class="d-table"><div class="d-table-cell"><div class="container">
-                    <div class="banner-content">
-                        <h1>We help all of the people in need around the world</h1>
-                        <a class="common-btn banner-btn" href="login.php">Login</a>
-                        <a class="common-btn banner-btn" href="reg.php">Register</a>
+        <div class="page-title-area title-bg-eight wrs-hero">
+            <div class="container">
+                <div class="banner-content">
+                    <h1>Find Trusted Local Workers in Minutes</h1>
+                    <p>Browse skilled electricians, plumbers, carpenters, housekeepers, and more near your location.</p>
+                    <div class="wrs-hero-actions">
+                        <a class="common-btn banner-btn" href="login.php">Worker Login</a>
+                        <a class="common-btn banner-btn" href="reg.php">Register as Worker</a>
                     </div>
-                </div></div></div>
+                </div>
             </div>
         </div>
-        <section class="team-area four pt-100 pb-70 bg-info">
+        <section class="wrs-search-section">
             <div class="container">
                 <div class="section-title">
                     <h2>Search Worker</h2>
-                    <p>Find worker that you are looking for..</p>
+                    <p>Filter by skill category and city to find the right worker for your task.</p>
                 </div>
-                <div class="row">
-                    <form action="worker_category.php" method="GET">
-                        <div class="row">
-                            <div class="col-lg-3"></div>
-                            <div class="col-lg-8">
-                                <div class="row">
-                                    <div class="col-lg-4">
+                <div class="row justify-content-center">
+                    <div class="col-lg-10">
+                        <div class="wrs-search-box">
+                            <form action="worker_category.php" method="GET">
+                                <div class="row g-3 align-items-center">
+                                    <div class="col-md-5">
                                         <select class="form-control" name="category_id">
-                                            <option value="">Select Worker Category Here</option>
+                                            <option value="">All Worker Categories</option>
                                             {cat_opts}
                                         </select>
                                     </div>
-                                    <div class="col-lg-4">
+                                    <div class="col-md-5">
                                         <select class="form-control" name="location_id">
-                                            <option value="">Select Location Here</option>
+                                            <option value="">All Locations</option>
                                             {loc_opts}
                                         </select>
                                     </div>
-                                    <div class="col-lg-4 text-left">
-                                        <button type="submit" class="btn btn-danger">Search</button>
+                                    <div class="col-md-2">
+                                        <button type="submit" class="btn wrs-search-btn">Search</button>
                                     </div>
                                 </div>
-                            </div>
-                            <div class="col-lg-3"></div>
+                            </form>
                         </div>
-                    </form>
+                    </div>
                 </div>
             </div>
         </section>
         <section class="team-area four pt-100 pb-70">
             <div class="container">
                 <div class="section-title">
-                    <h2>Worker Category</h2>
-                    <p>Select worker category that you are looking for..</p>
+                    <h2>Worker Categories</h2>
+                    <p>Select a category to view available workers.</p>
                 </div>
                 <div class="row">{cards}</div>
             </div>
@@ -358,127 +422,156 @@ class WRSHandler(BaseHTTPRequestHandler):
         if workers:
             cards = "".join(
                 f"""
-                <div class="col-sm-3 col-lg-3">
-                    <div class="team-item">
-                        <div class="bottom">
-                            <h3>{esc(w["name"])}</h3>
-                            <span>Mobile- {esc(w["mobile"])}</span>
-                            <span>Gender- {esc(w["gender"] or "N/A")}</span>
-                            <span>Address- {esc(w["address"] or "N/A")}</span>
-                            <span>Location- {esc(w["lname"] or "N/A")}</span>
-                            <span>Years of Experience - {esc(w["work_experience"] or 0)}</span>
-                        </div>
+                <div class="col-md-6 col-lg-4">
+                    <div class="wrs-worker-card">
+                        <h3>{esc(w["name"])}</h3>
+                        <ul class="wrs-worker-meta">
+                            <li><strong>Mobile:</strong> <span>{esc(w["mobile"])}</span></li>
+                            <li><strong>Gender:</strong> <span>{esc(w["gender"] or "N/A")}</span></li>
+                            <li><strong>Location:</strong> <span>{esc(w["lname"] or "N/A")}</span></li>
+                            <li><strong>Address:</strong> <span>{esc(w["address"] or "N/A")}</span></li>
+                            <li><strong>Experience:</strong> <span>{esc(w["work_experience"] or 0)} yrs</span></li>
+                        </ul>
                     </div>
                 </div>
                 """
                 for w in workers
             )
         else:
-            cards = "<h2>No Worker Found..</h2>"
+            cards = """
+            <div class="col-12 text-center py-4">
+                <h3>No Worker Found</h3>
+                <p class="text-muted mb-3">Try selecting a different category or location.</p>
+                <a href="index.php" class="common-btn">Back to Search</a>
+            </div>
+            """
 
         body = f"""
         <div class="page-title-area title-bg-one">
             <div class="d-table"><div class="d-table-cell"><div class="container">
                 <div class="title-item">
                     <h2>{esc(title)}</h2>
-                    <ul><li><a href="index.php">Home</a></li><li><span>Worker Category</span></li></ul>
+                    <ul><li><a href="index.php">Home</a></li><li><span>Workers</span></li></ul>
                 </div>
             </div></div></div>
         </div>
         <section class="team-area four pt-100 pb-70">
-            <div class="container"><div class="row text-center">{cards}</div></div>
+            <div class="container"><div class="row">{cards}</div></div>
         </section>
         """
         self._send_html(render_with_layout(body, worker_nav=False))
 
     def _handle_login(self, qs: dict[str, str]) -> None:
+        csrf_tok, csrf_cookie = self._ensure_csrf_token()
         msg = ""
         if qs.get("status") == "failed":
-            msg = '<h2 style="color:red">Wrong username or password..please try again</h2><br><br>'
+            msg = '<div class="alert alert-danger" role="alert">Wrong mobile number or password. Please try again.</div>'
+        elif qs.get("status") == "rate_limited":
+            msg = '<div class="alert alert-warning" role="alert">Too many failed login attempts. Please wait a few minutes and try again.</div>'
+        elif qs.get("status") == "csrf":
+            msg = '<div class="alert alert-danger" role="alert">Invalid or expired form token. Please try again.</div>'
         elif "registered" in qs:
-            msg = '<h2 style="color:lightgreen">Registration successful! Please login.</h2><br><br>'
+            msg = '<div class="alert alert-success" role="alert">Registration successful! Please sign in.</div>'
 
-        self._send_html(
-            f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Worker Recommendation System - Login</title>
-    <style>
-        body {{ background-image: url(2.jfif); background-repeat: no-repeat; background-size: 1700px 830px; }}
-        h2 {{ color: white; display: inline; }}
-    </style>
-</head>
-<body>
-    <center>
-        <h1 style="color: papayawhip; font-size:300%;">Worker Recommendation System</h1>
-        <br><br><br>
-        <h1 style="color:black;">LOGIN</h1>
-        {msg}
-        <form action="check_login.php" method="post">
-            <h2><br>
-                <input type="number" name="mobile" placeholder="Enter Mobile No." style="color: darkblue; font-size:80%; padding: 5px;" required><br><br>
-                <input type="password" name="password" placeholder="Enter Password" style="color: darkblue; font-size:80%; padding: 5px;" required>
-            </h2>
-            <h4><input type="submit" value="Login" style="color: black; font-size:150%; padding: 5px; border-radius: 10px"><br><br></h4>
-        </form>
-        <br>
-        <a href="reg.php" style="color:white">New User? Register Now</a>
-    </center>
-</body>
-</html>"""
-        )
+        body = f"""
+        <section class="wrs-auth-section">
+            <div class="container">
+                <div class="row justify-content-center">
+                    <div class="col-md-7 col-lg-5">
+                        <div class="wrs-panel">
+                            <h2 class="text-center">Worker Login</h2>
+                            <p class="text-center text-muted mb-4">Sign in with your registered mobile number.</p>
+                            {msg}
+                            <form action="check_login.php" method="post">
+                                <input type="hidden" name="csrf_token" value="{esc(csrf_tok)}">
+                                <div class="form-group">
+                                    <label for="mobile">Mobile Number</label>
+                                    <input type="text" class="form-control" id="mobile" name="mobile" placeholder="Enter mobile number" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="password">Password</label>
+                                    <input type="password" class="form-control" id="password" name="password" placeholder="Enter password" required>
+                                </div>
+                                <button type="submit" class="btn wrs-btn-primary w-100 mt-2">Login</button>
+                            </form>
+                            <div class="text-center mt-4">
+                                <span class="text-muted">New user?</span>
+                                <a href="reg.php" style="color: #ff6015; font-weight: 600;">Register Now</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        """
+        self._send_html(render_with_layout(body, worker_nav=False), set_cookie=csrf_cookie)
 
     def _handle_reg(self, qs: dict[str, str]) -> None:
+        csrf_tok, csrf_cookie = self._ensure_csrf_token()
         msg = ""
         if qs.get("status") == "failed":
-            msg = '<h2 style="color:red">User already exists..please try another mobile no.</h2><br><br>'
+            msg = '<div class="alert alert-danger" role="alert">User already exists. Please try another mobile number.</div>'
         elif qs.get("status") == "invalid":
-            msg = '<h2 style="color:red">Please fill all required fields.</h2><br><br>'
+            msg = '<div class="alert alert-warning" role="alert">Please enter a valid 10-15 digit mobile number and a password of at least 6 characters.</div>'
 
-        self._send_html(
-            f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Worker Recommendation System - Register</title>
-    <style>
-        body {{ background-image: url(2.jfif); background-repeat: no-repeat; background-size: 1700px 830px; color: white; }}
-        td {{ font-size: 20px; }}
-    </style>
-</head>
-<body>
-    <center>
-        <h1 style="color: white; font-size:300%;">Registration Form</h1>
-        <br><br><br><br><br><br>
-        {msg}
-        <form action="insert_worker.php" method="post">
-            <table>
-                <tr><td>Name</td><td><input type="text" name="name" id="name" style="color: darkred; font-size:80%; padding: 5px;" required></td></tr>
-                <tr><td>Mobile</td><td><br><input type="number" name="mobile" id="mobile" style="color: darkblue; font-size:80%; padding: 5px;" required></td></tr>
-                <tr><td>Password</td><td><br><input type="password" name="password" id="password" style="color: darkblue; font-size:80%; padding: 5px;" required></td></tr>
-                <tr><td>Confirm Password</td><td><br><input type="password" id="confirm_password" style="color: darkblue; font-size:80%; padding: 5px;" required></td></tr>
-                <tr><td></td><td><br><button type="submit" style="color: black; font-size:150%; padding: 5px; border-radius: 10px" onclick="return confirm_pass();">Register</button></td></tr>
-            </table>
-            <br>
-            <a href="login.php" style="color:white">Already have account? Login Now</a>
-        </form>
-    </center>
-    <script>
-        function confirm_pass() {{
-            if (document.getElementById('password').value !== document.getElementById('confirm_password').value) {{
-                alert("Password does not match");
-                return false;
+        body = f"""
+        <section class="wrs-auth-section">
+            <div class="container">
+                <div class="row justify-content-center">
+                    <div class="col-md-7 col-lg-5">
+                        <div class="wrs-panel">
+                            <h2 class="text-center">Worker Registration</h2>
+                            <p class="text-center text-muted mb-4">Create an account to list your skills and location.</p>
+                            {msg}
+                            <form action="insert_worker.php" method="post" onsubmit="return confirm_pass();">
+                                <input type="hidden" name="csrf_token" value="{esc(csrf_tok)}">
+                                <div class="form-group">
+                                    <label for="name">Full Name</label>
+                                    <input type="text" class="form-control" id="name" name="name" placeholder="Enter your full name" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="mobile">Mobile Number</label>
+                                    <input type="text" class="form-control" id="mobile" name="mobile" placeholder="Enter mobile number" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="password">Password</label>
+                                    <input type="password" class="form-control" id="password" name="password" placeholder="Create password (min 6 chars)" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="confirm_password">Confirm Password</label>
+                                    <input type="password" class="form-control" id="confirm_password" placeholder="Re-enter password" required>
+                                </div>
+                                <button type="submit" class="btn wrs-btn-primary w-100 mt-2">Register</button>
+                            </form>
+                            <div class="text-center mt-4">
+                                <span class="text-muted">Already have an account?</span>
+                                <a href="login.php" style="color: #ff6015; font-weight: 600;">Login Now</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <script>
+            function confirm_pass() {{
+                if (document.getElementById('password').value !== document.getElementById('confirm_password').value) {{
+                    alert("Password does not match");
+                    return false;
+                }}
+                return true;
             }}
-            return true;
-        }}
-    </script>
-</body>
-</html>"""
-        )
+        </script>
+        """
+        self._send_html(render_with_layout(body, worker_nav=False), set_cookie=csrf_cookie)
 
     def _handle_check_login(self, form: dict[str, str]) -> None:
+        if not self._verify_csrf(form):
+            self._redirect("login.php?status=csrf")
+            return
+        if not self._check_rate_limit():
+            self._redirect("login.php?status=rate_limited")
+            return
+
         mobile = form.get("mobile", "").strip()
         password = form.get("password", "")
         with get_db() as conn:
@@ -486,17 +579,22 @@ class WRSHandler(BaseHTTPRequestHandler):
                 "SELECT worker_id, password FROM tbl_workers WHERE mobile = ?", (mobile,)
             ).fetchone()
         if row and verify_password(password, row["password"]):
+            self._clear_login_attempts()
             token = secrets.token_urlsafe(24)
             SESSIONS[token] = int(row["worker_id"])
-            self._redirect("dashboard.php?status=success", set_cookie=f"wrs_session={token}; Path=/; HttpOnly")
+            self._redirect("dashboard.php?status=success", set_cookie=f"wrs_session={token}; Path=/; HttpOnly; SameSite=Lax")
         else:
+            self._record_failed_login()
             self._redirect("login.php?status=failed")
 
     def _handle_insert_worker(self, form: dict[str, str]) -> None:
+        if not self._verify_csrf(form):
+            self._redirect("reg.php?status=invalid")
+            return
         name = form.get("name", "").strip()
         mobile = form.get("mobile", "").strip()
         password = form.get("password", "")
-        if not name or not mobile or not password:
+        if not name or not MOBILE_RE.match(mobile) or len(password) < 6:
             self._redirect("reg.php?status=invalid")
             return
 
@@ -544,6 +642,8 @@ class WRSHandler(BaseHTTPRequestHandler):
             self._redirect("login.php")
             return
 
+        csrf_tok, csrf_cookie = self._ensure_csrf_token()
+
         with get_db() as conn:
             w = conn.execute("SELECT * FROM tbl_workers WHERE worker_id = ?", (worker_id,)).fetchone()
             categories = conn.execute("SELECT * FROM tbl_category").fetchall()
@@ -561,47 +661,71 @@ class WRSHandler(BaseHTTPRequestHandler):
             f'<option value="{l["location_id"]}" {"selected" if l["location_id"] == w["location_id"] else ""}>{esc(l["location_name"])}</option>'
             for l in locations
         )
-        msg = '<h2 style="color:red;text-align:center">Profile Updated...</h2><br><br>' if qs.get("status") == "update" else ""
+        msg = '<div class="alert alert-success" role="alert">Profile updated successfully.</div>' if qs.get("status") == "update" else ""
 
         body = f"""
-        <br><br><br><br><br><br><br>
-        <div class="row">
-            {msg}
-            <div class="col-lg-4"></div>
-            <div class="col-lg-4">
-                <h1 class="text-center">Worker Profile</h1><hr>
-                <form action="update_profile.php" method="post">
-                    <div class="form-group"><label>Worker Id:</label>
-                        <input type="text" class="form-control" name="worker_id" value="{worker_id}" readonly></div><br>
-                    <div class="form-group"><label>Name:</label>
-                        <input type="text" class="form-control" name="name" value="{esc(w["name"])}" required></div><br>
-                    <div class="form-group"><label>Mobile:</label>
-                        <input type="number" class="form-control" name="mobile" value="{esc(w["mobile"])}" required></div><br>
-                    <div class="form-group"><label>Gender:</label> &nbsp;
-                        <input type="radio" name="gender" value="Male" {"checked" if w["gender"] == "Male" else ""}> Male &nbsp;&nbsp;
-                        <input type="radio" name="gender" value="Female" {"checked" if w["gender"] == "Female" else ""}> Female</div><br>
-                    <div class="form-group"><label>Age:</label>
-                        <input type="number" class="form-control" name="age" value="{esc(w["age"])}" required></div><br>
-                    <div class="form-group"><label>Address:</label>
-                        <input type="text" class="form-control" name="address" value="{esc(w["address"])}" required></div><br>
-                    <div class="form-group"><div class="row"><div class="col-lg-4"><label>Work Category:</label></div>
-                        <div class="col-lg-4"><select class="form-control" name="work_category_id" required>{cat_opts}</select></div></div></div><br><br>
-                    <div class="form-group"><div class="row"><div class="col-lg-4"><label>Work Location:</label></div>
-                        <div class="col-lg-4"><select class="form-control" name="location_id" required>{loc_opts}</select></div></div></div><br>
-                    <div class="form-group"><label>Work Experience: (In Years)</label>
-                        <input type="number" class="form-control" name="work_experience" value="{esc(w["work_experience"])}" required></div><br>
-                    <button type="submit" class="btn btn-primary">Update</button>
-                </form>
+        <section class="wrs-profile-section">
+            <div class="container">
+                <div class="row justify-content-center">
+                    <div class="col-md-8 col-lg-6">
+                        <div class="wrs-panel">
+                            <h2 class="text-center">Worker Profile</h2>
+                            <p class="text-center text-muted mb-4">Keep your details up to date so citizens can reach you.</p>
+                            {msg}
+                            <form action="update_profile.php" method="post">
+                                <input type="hidden" name="csrf_token" value="{esc(csrf_tok)}">
+                                <div class="form-group"><label>Worker ID</label>
+                                    <input type="text" class="form-control" name="worker_id" value="{worker_id}" readonly></div>
+                                <div class="form-group"><label>Name</label>
+                                    <input type="text" class="form-control" name="name" value="{esc(w["name"])}" required></div>
+                                <div class="form-group"><label>Mobile</label>
+                                    <input type="text" class="form-control" name="mobile" value="{esc(w["mobile"])}" required></div>
+                                <div class="form-group"><label>Gender</label>
+                                    <div class="d-flex gap-4 pt-1">
+                                        <label class="fw-normal d-flex align-items-center gap-2">
+                                            <input type="radio" name="gender" value="Male" {"checked" if w["gender"] == "Male" else ""}> Male
+                                        </label>
+                                        <label class="fw-normal d-flex align-items-center gap-2">
+                                            <input type="radio" name="gender" value="Female" {"checked" if w["gender"] == "Female" else ""}> Female
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="row">
+                                    <div class="col-sm-6"><div class="form-group"><label>Age</label>
+                                        <input type="number" class="form-control" name="age" value="{esc(w["age"])}" required></div></div>
+                                    <div class="col-sm-6"><div class="form-group"><label>Experience (Years)</label>
+                                        <input type="number" class="form-control" name="work_experience" value="{esc(w["work_experience"])}" required></div></div>
+                                </div>
+                                <div class="form-group"><label>Address</label>
+                                    <input type="text" class="form-control" name="address" value="{esc(w["address"])}" required></div>
+                                <div class="row">
+                                    <div class="col-sm-6"><div class="form-group"><label>Work Category</label>
+                                        <select class="form-control" name="work_category_id" required>{cat_opts}</select></div></div>
+                                    <div class="col-sm-6"><div class="form-group"><label>Work Location</label>
+                                        <select class="form-control" name="location_id" required>{loc_opts}</select></div></div>
+                                </div>
+                                <button type="submit" class="btn wrs-btn-primary w-100 mt-2">Save Profile</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
             </div>
-            <div class="col-lg-4"></div>
-        </div><br><br>
+        </section>
         """
-        self._send_html(render_with_layout(body, worker_nav=True))
+        self._send_html(render_with_layout(body, worker_nav=True), set_cookie=csrf_cookie)
 
     def _handle_update_profile(self, form: dict[str, str]) -> None:
         worker_id = self._current_worker_id()
         if not worker_id:
             self._redirect("login.php")
+            return
+        if not self._verify_csrf(form):
+            self._redirect("worker_profile.php")
+            return
+        name = form.get("name", "").strip()
+        mobile = form.get("mobile", "").strip()
+        if not name or not MOBILE_RE.match(mobile):
+            self._redirect("worker_profile.php")
             return
 
         with get_db() as conn:
@@ -626,6 +750,125 @@ class WRSHandler(BaseHTTPRequestHandler):
             )
             conn.commit()
         self._redirect("worker_profile.php?status=update")
+
+    def _handle_chatbot(self) -> None:
+        raw = self._read_raw_body().decode("utf-8", errors="replace")
+        message = ""
+        try:
+            payload = json.loads(raw) if raw.strip() else {}
+            if isinstance(payload, dict):
+                message = str(payload.get("message", "")).strip()
+        except json.JSONDecodeError:
+            parsed = parse_qs(raw, keep_blank_values=True)
+            message = parsed.get("message", [""])[0].strip()
+
+        if not message:
+            self._send_json(
+                {
+                    "reply": 'Hi! Ask me to find a worker (for example: "electrician in Kolhapur" or "plumber in Pune").',
+                    "workers": [],
+                    "link": None,
+                }
+            )
+            return
+
+        lower = message.lower()
+        with get_db() as conn:
+            categories = conn.execute("SELECT category_id, category_name FROM tbl_category").fetchall()
+            locations = conn.execute("SELECT location_id, location_name FROM tbl_locations").fetchall()
+
+            matched_cat = next((c for c in categories if c["category_name"].lower() in lower), None)
+            matched_loc = next((l for l in locations if l["location_name"].lower() in lower), None)
+
+            if matched_cat is not None or matched_loc is not None:
+                sql = """
+                    SELECT w.name, w.mobile, w.work_experience, c.category_name, l.location_name
+                    FROM tbl_workers w
+                    LEFT JOIN tbl_category c ON c.category_id = w.work_category_id
+                    LEFT JOIN tbl_locations l ON l.location_id = w.location_id
+                    WHERE 1=1
+                """
+                params: list[int] = []
+                query_parts: list[str] = []
+                if matched_cat is not None:
+                    sql += " AND w.work_category_id = ?"
+                    params.append(int(matched_cat["category_id"]))
+                    query_parts.append(f"category_id={matched_cat['category_id']}")
+                if matched_loc is not None:
+                    sql += " AND w.location_id = ?"
+                    params.append(int(matched_loc["location_id"]))
+                    query_parts.append(f"location_id={matched_loc['location_id']}")
+                sql += " LIMIT 5"
+
+                rows = conn.execute(sql, params).fetchall()
+                workers = [
+                    {
+                        "name": r["name"],
+                        "mobile": r["mobile"],
+                        "category": r["category_name"] or "Worker",
+                        "location": r["location_name"] or "N/A",
+                        "experience": int(r["work_experience"] or 0),
+                    }
+                    for r in rows
+                ]
+                desc = " ".join(
+                    part
+                    for part in [
+                        f"{matched_cat['category_name']}s" if matched_cat else "workers",
+                        f"in {matched_loc['location_name']}" if matched_loc else "",
+                    ]
+                    if part
+                )
+                reply = f"Here are the {desc} I found:" if workers else f"Sorry, I couldn't find any {desc} right now."
+                self._send_json(
+                    {
+                        "reply": reply,
+                        "workers": workers,
+                        "link": "worker_category.php?" + "&".join(query_parts),
+                    }
+                )
+                return
+
+        if any(k in lower for k in ("register", "sign up", "join")):
+            self._send_json(
+                {
+                    "reply": "You can register as a worker using your name, mobile number, and password.",
+                    "workers": [],
+                    "link": "reg.php",
+                }
+            )
+            return
+
+        if any(k in lower for k in ("login", "sign in", "profile")):
+            self._send_json(
+                {
+                    "reply": "Workers can sign in with their mobile number and password to update their profile.",
+                    "workers": [],
+                    "link": "login.php",
+                }
+            )
+            return
+
+        if any(k in lower for k in ("categor", "service", "list")):
+            names = ", ".join(c["category_name"] for c in categories)
+            self._send_json(
+                {
+                    "reply": f"Available worker categories: {names}.",
+                    "workers": [],
+                    "link": "index.php",
+                }
+            )
+            return
+
+        cat_names = ", ".join(c["category_name"] for c in categories)
+        loc_names = ", ".join(l["location_name"] for l in locations)
+        self._send_json(
+            {
+                "reply": f'I can help you find workers! Try asking for a category ({cat_names}) or location ({loc_names}), e.g., "electrician in Kolhapur".',
+                "workers": [],
+                "link": None,
+            }
+        )
 
     def _handle_logout(self) -> None:
         cookie_header = self.headers.get("Cookie")
