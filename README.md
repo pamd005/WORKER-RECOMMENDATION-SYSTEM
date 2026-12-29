@@ -1,5 +1,7 @@
 # Worker Recommendation System (WRS)
 
+**Live Demo (GitHub Pages):** [https://pamd005.github.io/WORKER-RECOMMENDATION-SYSTEM/](https://pamd005.github.io/WORKER-RECOMMENDATION-SYSTEM/)
+
 A full-stack web application that connects citizens with local skilled workers (electricians, plumbers, carpenters, housekeepers, painters, mechanics) filtered by skill category and location, while allowing workers to register, sign in, and manage their profiles.
 
 ---
@@ -58,6 +60,7 @@ WORKER-RECOMMENDATION-SYSTEM/
 ├── docker-compose.yml              # Nginx LB + PHP replicas + MySQL 8.0 + Redis
 ├── nginx/
 │   └── nginx.conf                  # Reverse proxy, load balancer & login rate limit
+├── docs/                           # Static interactive demo for GitHub Pages
 ├── FINAL REPORT 1.pdf              # Original academic project report
 ├── README.md                       # Project documentation
 ├── database/

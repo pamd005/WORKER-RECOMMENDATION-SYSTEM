@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="assets/css/bootstrap.min.css">
+    <link rel="stylesheet" href="assets/css/icofont.min.css">
+    <link rel="stylesheet" href="assets/css/style.css">
+    <link rel="stylesheet" href="assets/css/responsive.css">
+    <link rel="stylesheet" href="assets/css/wrs-custom.css">
+    <title>Workers - Worker Recommendation System</title>
+    <link rel="icon" type="image/png" href="assets/img/favicon.png">
+</head>
+<body>
+    <div id="wrsHeader"></div>
+
+    <div class="page-title-area title-bg-one">
+        <div class="d-table"><div class="d-table-cell"><div class="container">
+            <div class="title-item">
+                <h2 id="catTitle">All Workers</h2>
+                <ul><li><a href="index.html">Home</a></li><li><span>Workers</span></li></ul>
+            </div>
+        </div></div></div>
+    </div>
+
+    <section class="team-area four pt-100 pb-70">
+        <div class="container">
+            <div class="row" id="workerList"></div>
+        </div>
+    </section>
+
+    <div id="wrsFooter"></div>
+
+    <script src="assets/js/wrs-demo.js"></script>
+    <script>
+        WRS_DEMO.renderChrome(false);
+        var params = new URLSearchParams(window.location.search);
+        var catId = params.get('category_id') || '';
+        var locId = params.get('location_id') || '';
+
+        if (catId) {
+            var foundCat = WRS_DEMO.getCategories().find(function (c) { return String(c.category_id) === String(catId); });
+            if (foundCat) document.getElementById('catTitle').textContent = foundCat.category_name;
+        }
+
+        var workers = WRS_DEMO.getWorkers(catId, locId);
+        var listEl = document.getElementById('workerList');
+        if (workers.length === 0) {
+            listEl.innerHTML =
+                '<div class="col-12 text-center py-4">' +
+                '<h3>No Worker Found</h3>' +
+                '<p class="text-muted mb-3">Try selecting a different category or location.</p>' +
+                '<a href="index.html" class="common-btn">Back to Search</a>' +
+                '</div>';
+        } else {
+            workers.forEach(function (w) {
+                var col = document.createElement('div');
+                col.className = 'col-md-6 col-lg-4';
+                col.innerHTML =
+                    '<div class="wrs-worker-card">' +
+                    '<h3>' + WRS_DEMO.esc(w.name) + '</h3>' +
+                    '<ul class="wrs-worker-meta">' +
+                    '<li><strong>Mobile:</strong> <span>' + WRS_DEMO.esc(w.mobile) + '</span></li>' +
+                    '<li><strong>Gender:</strong> <span>' + WRS_DEMO.esc(w.gender || 'N/A') + '</span></li>' +
+                    '<li><strong>Location:</strong> <span>' + WRS_DEMO.esc(w.lname) + '</span></li>' +
+                    '<li><strong>Address:</strong> <span>' + WRS_DEMO.esc(w.address || 'N/A') + '</span></li>' +
+                    '<li><strong>Experience:</strong> <span>' + WRS_DEMO.esc(w.work_experience || 0) + ' yrs</span></li>' +
+                    '</ul></div>';
+                listEl.appendChild(col);
+            });
+        }
+    </script>
+</body>
+</html>

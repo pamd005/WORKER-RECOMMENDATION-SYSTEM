@@ -7,6 +7,7 @@ requiring no XAMPP, PHP, MySQL, or external Python packages.
 
 from __future__ import annotations
 
+import difflib
 import hashlib
 import hmac
 import html
@@ -754,10 +755,13 @@ class WRSHandler(BaseHTTPRequestHandler):
     def _handle_chatbot(self) -> None:
         raw = self._read_raw_body().decode("utf-8", errors="replace")
         message = ""
+        context: dict[str, object] = {}
         try:
             payload = json.loads(raw) if raw.strip() else {}
             if isinstance(payload, dict):
                 message = str(payload.get("message", "")).strip()
+                if isinstance(payload.get("context"), dict):
+                    context = payload["context"]
         except json.JSONDecodeError:
             parsed = parse_qs(raw, keep_blank_values=True)
             message = parsed.get("message", [""])[0].strip()
@@ -765,22 +769,61 @@ class WRSHandler(BaseHTTPRequestHandler):
         if not message:
             self._send_json(
                 {
-                    "reply": 'Hi! Ask me to find a worker (for example: "electrician in Kolhapur" or "plumber in Pune").',
+                    "reply": 'Hi! Ask me to find a worker (e.g. "electrician in Kolhapur", "my tap is leaking", or "show all workers").',
                     "workers": [],
                     "link": None,
+                    "context": context,
                 }
             )
             return
 
         lower = message.lower()
+        words = [w for w in re.split(r"[^a-z0-9]+", lower) if w]
+
+        synonyms = {
+            "electrician": ["electric", "electrition", "wiring", "wire", "light", "fan", "switch", "power", "fuse", "ac"],
+            "plumber": ["plumb", "plumer", "pipe", "tap", "leak", "water", "sink", "bathroom", "toilet", "drain"],
+            "carpenter": ["carpent", "wood", "furniture", "door", "window", "table", "chair", "cupboard", "cabinet"],
+            "housekeeper": ["housekeep", "clean", "maid", "servant", "sweep", "mop", "wash", "domestic", "helper"],
+            "painter": ["paint", "wall", "whitewash", "color", "colour", "brush"],
+            "mechanic": ["mechan", "car", "bike", "vehicle", "engine", "garage", "puncture", "scooter", "repair"],
+        }
+
+        def match_fuzzy(items: list[sqlite3.Row], key: str, syn_map: dict[str, list[str]] | None = None) -> sqlite3.Row | None:
+            for item in items:
+                name_lower = item[key].lower()
+                if name_lower in lower:
+                    return item
+                if syn_map:
+                    for syn in syn_map.get(name_lower, []):
+                        if syn in lower:
+                            return item
+            for item in items:
+                name_lower = item[key].lower()
+                for w in words:
+                    if len(w) >= 4 and difflib.SequenceMatcher(None, w, name_lower).ratio() >= 0.78:
+                        return item
+            return None
+
         with get_db() as conn:
             categories = conn.execute("SELECT category_id, category_name FROM tbl_category").fetchall()
             locations = conn.execute("SELECT location_id, location_name FROM tbl_locations").fetchall()
 
-            matched_cat = next((c for c in categories if c["category_name"].lower() in lower), None)
-            matched_loc = next((l for l in locations if l["location_name"].lower() in lower), None)
+            matched_cat = match_fuzzy(categories, "category_name", synonyms)
+            matched_loc = match_fuzzy(locations, "location_name")
 
-            if matched_cat is not None or matched_loc is not None:
+            wants_all_workers = any(
+                p in lower
+                for p in ("all worker", "show worker", "available worker", "best worker", "top worker", "find worker")
+            ) or lower == "workers"
+
+            effective_cat = matched_cat
+            effective_loc = matched_loc
+            if effective_cat is None and effective_loc is not None and context.get("category_id"):
+                prev_id = int(context["category_id"])
+                effective_cat = next((c for c in categories if int(c["category_id"]) == prev_id), None)
+
+            if effective_cat is not None or effective_loc is not None or wants_all_workers:
                 sql = """
                     SELECT w.name, w.mobile, w.work_experience, c.category_name, l.location_name
                     FROM tbl_workers w
@@ -790,15 +833,15 @@ class WRSHandler(BaseHTTPRequestHandler):
                 """
                 params: list[int] = []
                 query_parts: list[str] = []
-                if matched_cat is not None:
+                if effective_cat is not None:
                     sql += " AND w.work_category_id = ?"
-                    params.append(int(matched_cat["category_id"]))
-                    query_parts.append(f"category_id={matched_cat['category_id']}")
-                if matched_loc is not None:
+                    params.append(int(effective_cat["category_id"]))
+                    query_parts.append(f"category_id={effective_cat['category_id']}")
+                if effective_loc is not None:
                     sql += " AND w.location_id = ?"
-                    params.append(int(matched_loc["location_id"]))
-                    query_parts.append(f"location_id={matched_loc['location_id']}")
-                sql += " LIMIT 5"
+                    params.append(int(effective_loc["location_id"]))
+                    query_parts.append(f"location_id={effective_loc['location_id']}")
+                sql += " ORDER BY COALESCE(w.work_experience, 0) DESC LIMIT 6"
 
                 rows = conn.execute(sql, params).fetchall()
                 workers = [
@@ -814,27 +857,36 @@ class WRSHandler(BaseHTTPRequestHandler):
                 desc = " ".join(
                     part
                     for part in [
-                        f"{matched_cat['category_name']}s" if matched_cat else "workers",
-                        f"in {matched_loc['location_name']}" if matched_loc else "",
+                        f"{effective_cat['category_name']}s" if effective_cat else "workers",
+                        f"in {effective_loc['location_name']}" if effective_loc else "",
                     ]
                     if part
                 )
-                reply = f"Here are the {desc} I found:" if workers else f"Sorry, I couldn't find any {desc} right now."
+                reply = (
+                    f"Here are the top {desc} (sorted by experience):"
+                    if workers
+                    else f"No {desc} found yet. Try another city or browse all categories."
+                )
                 self._send_json(
                     {
                         "reply": reply,
                         "workers": workers,
-                        "link": "worker_category.php?" + "&".join(query_parts),
+                        "link": "worker_category.php" + ("?" + "&".join(query_parts) if query_parts else ""),
+                        "context": {
+                            "category_id": int(effective_cat["category_id"]) if effective_cat else None,
+                            "location_id": int(effective_loc["location_id"]) if effective_loc else None,
+                        },
                     }
                 )
                 return
 
-        if any(k in lower for k in ("register", "sign up", "join")):
+        if any(k in lower for k in ("register", "sign up", "join", "create account")):
             self._send_json(
                 {
-                    "reply": "You can register as a worker using your name, mobile number, and password.",
+                    "reply": "Workers can register in seconds using their name, mobile number, and password.",
                     "workers": [],
                     "link": "reg.php",
+                    "context": context,
                 }
             )
             return
@@ -842,20 +894,45 @@ class WRSHandler(BaseHTTPRequestHandler):
         if any(k in lower for k in ("login", "sign in", "profile")):
             self._send_json(
                 {
-                    "reply": "Workers can sign in with their mobile number and password to update their profile.",
+                    "reply": "Sign in with your registered mobile number and password to update your skills, location, or experience.",
                     "workers": [],
                     "link": "login.php",
+                    "context": context,
                 }
             )
             return
 
-        if any(k in lower for k in ("categor", "service", "list")):
+        if any(k in lower for k in ("categor", "service", "skill")):
             names = ", ".join(c["category_name"] for c in categories)
             self._send_json(
                 {
-                    "reply": f"Available worker categories: {names}.",
+                    "reply": f"Available worker categories: {names}. Ask for any of them with a city!",
                     "workers": [],
                     "link": "index.php",
+                    "context": context,
+                }
+            )
+            return
+
+        if any(k in lower for k in ("location", "city", "cities", "where")):
+            names = ", ".join(l["location_name"] for l in locations)
+            self._send_json(
+                {
+                    "reply": f"We currently have workers in: {names}.",
+                    "workers": [],
+                    "link": "index.php",
+                    "context": context,
+                }
+            )
+            return
+
+        if any(k in lower for k in ("contact", "support", "phone")):
+            self._send_json(
+                {
+                    "reply": "You can reach our support team on the Contact page.",
+                    "workers": [],
+                    "link": "contact.php",
+                    "context": context,
                 }
             )
             return
@@ -864,9 +941,10 @@ class WRSHandler(BaseHTTPRequestHandler):
         loc_names = ", ".join(l["location_name"] for l in locations)
         self._send_json(
             {
-                "reply": f'I can help you find workers! Try asking for a category ({cat_names}) or location ({loc_names}), e.g., "electrician in Kolhapur".',
+                "reply": f'I can help you find workers! Try: "electrician in Kolhapur", "my pipe is leaking in Pune", or "show all workers". Categories: {cat_names} | Cities: {loc_names}.',
                 "workers": [],
                 "link": None,
+                "context": context,
             }
         )
 

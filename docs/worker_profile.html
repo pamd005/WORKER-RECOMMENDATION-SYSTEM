@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="assets/css/bootstrap.min.css">
+    <link rel="stylesheet" href="assets/css/icofont.min.css">
+    <link rel="stylesheet" href="assets/css/style.css">
+    <link rel="stylesheet" href="assets/css/responsive.css">
+    <link rel="stylesheet" href="assets/css/wrs-custom.css">
+    <title>Worker Profile - Worker Recommendation System</title>
+    <link rel="icon" type="image/png" href="assets/img/favicon.png">
+</head>
+<body>
+    <div id="wrsHeader"></div>
+
+    <section class="wrs-profile-section">
+        <div class="container">
+            <div class="row justify-content-center">
+                <div class="col-md-8 col-lg-6">
+                    <div class="wrs-panel">
+                        <h2 class="text-center">Worker Profile</h2>
+                        <p class="text-center text-muted mb-4">Keep your details up to date so citizens can reach you.</p>
+                        <div id="profileAlert"></div>
+                        <form id="profileForm">
+                            <div class="form-group"><label>Worker ID</label>
+                                <input type="text" class="form-control" id="worker_id" readonly></div>
+                            <div class="form-group"><label>Name</label>
+                                <input type="text" class="form-control" id="name" required></div>
+                            <div class="form-group"><label>Mobile</label>
+                                <input type="text" class="form-control" id="mobile" required></div>
+                            <div class="form-group"><label>Gender</label>
+                                <div class="d-flex gap-4 pt-1">
+                                    <label class="fw-normal d-flex align-items-center gap-2"><input type="radio" name="gender" value="Male"> Male</label>
+                                    <label class="fw-normal d-flex align-items-center gap-2"><input type="radio" name="gender" value="Female"> Female</label>
+                                </div>
+                            </div>
+                            <div class="row">
+                                <div class="col-sm-6"><div class="form-group"><label>Age</label>
+                                    <input type="number" class="form-control" id="age" required></div></div>
+                                <div class="col-sm-6"><div class="form-group"><label>Experience (Years)</label>
+                                    <input type="number" class="form-control" id="work_experience" required></div></div>
+                            </div>
+                            <div class="form-group"><label>Address</label>
+                                <input type="text" class="form-control" id="address" required></div>
+                            <div class="row">
+                                <div class="col-sm-6"><div class="form-group"><label>Work Category</label>
+                                    <select class="form-control" id="work_category_id" required></select></div></div>
+                                <div class="col-sm-6"><div class="form-group"><label>Work Location</label>
+                                    <select class="form-control" id="location_id" required></select></div></div>
+                            </div>
+                            <button type="submit" class="btn wrs-btn-primary w-100 mt-2">Save Profile</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div id="wrsFooter"></div>
+
+    <script src="assets/js/wrs-demo.js"></script>
+    <script>
+        var w = WRS_DEMO.currentWorker();
+        if (!w) {
+            window.location.href = 'login.html';
+        } else {
+            WRS_DEMO.renderChrome(true);
+            var catSel = document.getElementById('work_category_id');
+            var locSel = document.getElementById('location_id');
+            WRS_DEMO.getCategories().forEach(function (c) {
+                var o = document.createElement('option');
+                o.value = c.category_id;
+                o.textContent = c.category_name;
+                if (Number(c.category_id) === Number(w.work_category_id)) o.selected = true;
+                catSel.appendChild(o);
+            });
+            WRS_DEMO.getLocations().forEach(function (l) {
+                var o = document.createElement('option');
+                o.value = l.location_id;
+                o.textContent = l.location_name;
+                if (Number(l.location_id) === Number(w.location_id)) o.selected = true;
+                locSel.appendChild(o);
+            });
+
+            document.getElementById('worker_id').value = w.worker_id;
+            document.getElementById('name').value = w.name || '';
+            document.getElementById('mobile').value = w.mobile || '';
+            document.getElementById('age').value = w.age || '';
+            document.getElementById('address').value = w.address || '';
+            document.getElementById('work_experience').value = w.work_experience || 0;
+            if (w.gender) {
+                var radio = document.querySelector('input[name="gender"][value="' + w.gender + '"]');
+                if (radio) radio.checked = true;
+            }
+
+            document.getElementById('profileForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                var genderEl = document.querySelector('input[name="gender"]:checked');
+                WRS_DEMO.updateProfile({
+                    name: document.getElementById('name').value.trim(),
+                    mobile: document.getElementById('mobile').value.trim(),
+                    age: Number(document.getElementById('age').value || 0),
+                    address: document.getElementById('address').value.trim(),
+                    gender: genderEl ? genderEl.value : '',
+                    work_category_id: Number(catSel.value),
+                    location_id: Number(locSel.value),
+                    work_experience: Number(document.getElementById('work_experience').value || 0)
+                });
+                document.getElementById('profileAlert').innerHTML = '<div class="alert alert-success">Profile updated in demo storage!</div>';
+            });
+        }
+    </script>
+</body>
+</html>

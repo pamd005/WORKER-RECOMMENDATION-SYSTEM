@@ -1,0 +1,454 @@
+/* Clean custom overrides for Worker Recommendation System */
+
+.wrs-brand {
+    font-family: 'Quicksand', sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    color: #ff6015;
+    margin: 0;
+    letter-spacing: -0.3px;
+}
+
+.wrs-hero {
+    min-height: 420px;
+    display: flex;
+    align-items: center;
+}
+
+.wrs-hero .banner-content {
+    max-width: 720px;
+    margin: 0 auto;
+    text-align: center;
+}
+
+.wrs-hero .banner-content h1 {
+    font-size: 42px;
+    line-height: 1.25;
+    margin-bottom: 16px;
+}
+
+.wrs-hero .banner-content p {
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 17px;
+    margin-bottom: 28px;
+}
+
+.wrs-hero-actions {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.wrs-search-section {
+    background: #f6f7fb;
+    padding: 64px 0;
+}
+
+.wrs-search-box {
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 28px;
+    box-shadow: 0 10px 30px rgba(48, 44, 81, 0.08);
+    border: 1px solid #eceef5;
+}
+
+.wrs-search-box .form-control {
+    height: 48px;
+    border-radius: 8px;
+    border: 1px solid #dce0ec;
+    font-size: 15px;
+    color: #302c51;
+}
+
+.wrs-search-box .form-control:focus {
+    border-color: #ff6015;
+    box-shadow: 0 0 0 3px rgba(255, 96, 21, 0.14);
+}
+
+.wrs-search-btn {
+    height: 48px;
+    width: 100%;
+    border-radius: 8px;
+    background-color: #ff6015;
+    border-color: #ff6015;
+    color: #fff;
+    font-weight: 600;
+    transition: all 0.25s ease;
+}
+
+.wrs-search-btn:hover {
+    background-color: #302c51;
+    border-color: #302c51;
+    color: #fff;
+}
+
+.wrs-category-card {
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 28px 20px;
+    text-align: center;
+    border: 1px solid #eceef5;
+    box-shadow: 0 6px 20px rgba(48, 44, 81, 0.05);
+    transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+    margin-bottom: 24px;
+    height: calc(100% - 24px);
+}
+
+.wrs-category-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 14px 30px rgba(48, 44, 81, 0.1);
+    border-color: #ff6015;
+}
+
+.wrs-category-icon {
+    width: 56px;
+    height: 56px;
+    margin: 0 auto 16px;
+    border-radius: 50%;
+    background: rgba(255, 96, 21, 0.12);
+    color: #ff6015;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+}
+
+.wrs-category-card h3 {
+    font-size: 20px;
+    margin-bottom: 6px;
+    color: #302c51;
+}
+
+.wrs-category-card span {
+    font-size: 14px;
+    font-weight: 600;
+    color: #ff6015;
+}
+
+.wrs-worker-card {
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 24px;
+    border: 1px solid #eceef5;
+    box-shadow: 0 6px 20px rgba(48, 44, 81, 0.06);
+    margin-bottom: 24px;
+    text-align: left;
+    height: calc(100% - 24px);
+}
+
+.wrs-worker-card h3 {
+    font-size: 20px;
+    color: #302c51;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #eceef5;
+}
+
+.wrs-worker-meta {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.wrs-worker-meta li {
+    font-size: 14px;
+    color: #5b5e73;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.wrs-worker-meta li strong {
+    color: #302c51;
+    font-weight: 600;
+}
+
+.wrs-auth-section,
+.wrs-profile-section {
+    background: #f6f7fb;
+    padding: 72px 0;
+    min-height: 70vh;
+}
+
+.wrs-panel {
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 36px;
+    box-shadow: 0 12px 32px rgba(48, 44, 81, 0.08);
+    border: 1px solid #eceef5;
+}
+
+.wrs-panel h2 {
+    font-size: 28px;
+    color: #302c51;
+    margin-bottom: 8px;
+}
+
+.wrs-panel .form-group {
+    margin-bottom: 18px;
+}
+
+.wrs-panel label {
+    font-weight: 600;
+    font-size: 14px;
+    color: #302c51;
+    margin-bottom: 6px;
+    display: block;
+}
+
+.wrs-panel .form-control {
+    height: 44px;
+    border-radius: 8px;
+    border: 1px solid #dce0ec;
+}
+
+.wrs-panel .form-control:focus {
+    border-color: #ff6015;
+    box-shadow: 0 0 0 3px rgba(255, 96, 21, 0.14);
+}
+
+.wrs-btn-primary {
+    background-color: #ff6015;
+    border-color: #ff6015;
+    color: #fff;
+    font-weight: 600;
+    padding: 10px 24px;
+    border-radius: 8px;
+    transition: all 0.25s ease;
+}
+
+.wrs-btn-primary:hover {
+    background-color: #302c51;
+    border-color: #302c51;
+    color: #fff;
+}
+
+/* Floating Worker Assistant Chatbot */
+.wrs-chat-toggle {
+    position: fixed;
+    right: 24px;
+    bottom: 76px;
+    z-index: 9999;
+    background-color: #ff6015;
+    color: #fff;
+    border: none;
+    border-radius: 50px;
+    padding: 12px 20px;
+    font-weight: 600;
+    font-size: 14px;
+    box-shadow: 0 8px 24px rgba(48, 44, 81, 0.22);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.wrs-chat-toggle:hover {
+    background-color: #302c51;
+    transform: translateY(-2px);
+}
+
+.wrs-chat-window {
+    position: fixed;
+    right: 24px;
+    bottom: 132px;
+    width: 350px;
+    max-width: calc(100vw - 32px);
+    height: 450px;
+    max-height: calc(100vh - 160px);
+    background: #fff;
+    border-radius: 14px;
+    box-shadow: 0 16px 40px rgba(48, 44, 81, 0.22);
+    border: 1px solid #eceef5;
+    z-index: 9999;
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.wrs-chat-window.open {
+    display: flex;
+}
+
+.wrs-chat-header {
+    background: #302c51;
+    color: #fff;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.wrs-chat-header h4 {
+    margin: 0;
+    font-size: 16px;
+    color: #fff;
+}
+
+.wrs-chat-close {
+    background: transparent;
+    border: none;
+    color: #fff;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.wrs-chat-messages {
+    flex: 1;
+    padding: 14px;
+    overflow-y: auto;
+    background: #f6f7fb;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.wrs-chat-msg {
+    max-width: 85%;
+    padding: 10px 13px;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 1.45;
+}
+
+.wrs-chat-msg.bot {
+    align-self: flex-start;
+    background: #fff;
+    color: #302c51;
+    border: 1px solid #e6e8f0;
+}
+
+.wrs-chat-msg.user {
+    align-self: flex-end;
+    background: #ff6015;
+    color: #fff;
+}
+
+.wrs-chat-worker-item {
+    margin-top: 8px;
+    padding: 8px 10px;
+    background: #f9faff;
+    border: 1px solid #e3e6f2;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+.wrs-chat-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 12px;
+    background: #fff;
+    border-top: 1px solid #eceef5;
+}
+
+.wrs-chat-chip {
+    background: #f1f3fa;
+    color: #302c51;
+    border: none;
+    border-radius: 20px;
+    padding: 4px 10px;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.wrs-chat-chip:hover {
+    background: #ff6015;
+    color: #fff;
+}
+
+.wrs-chat-input-row {
+    display: flex;
+    padding: 10px;
+    background: #fff;
+    border-top: 1px solid #eceef5;
+    gap: 8px;
+}
+
+.wrs-chat-input-row input {
+    flex: 1;
+    border: 1px solid #dce0ec;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 14px;
+    outline: none;
+}
+
+.wrs-chat-input-row input:focus {
+    border-color: #ff6015;
+}
+
+.wrs-chat-input-row button {
+    background: #ff6015;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.wrs-chat-input-row button:hover {
+    background: #302c51;
+}
+
+.wrs-chat-clear {
+    background: rgba(255, 255, 255, 0.14);
+    border: none;
+    color: #fff;
+    font-size: 12px;
+    padding: 3px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.wrs-chat-clear:hover {
+    background: #ff6015;
+}
+
+.wrs-chat-worker-card {
+    margin-top: 8px;
+    padding: 9px 10px;
+    background: #f8f9fe;
+    border: 1px solid #e1e5f2;
+    border-radius: 8px;
+}
+
+.wrs-chat-worker-name {
+    font-weight: 700;
+    color: #302c51;
+    font-size: 13px;
+}
+
+.wrs-chat-worker-meta {
+    font-size: 12px;
+    color: #5b5e73;
+    margin: 2px 0 6px;
+}
+
+.wrs-chat-call-btn {
+    display: inline-block;
+    background: #ff6015;
+    color: #fff !important;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 5px;
+    text-decoration: none;
+}
+
+.wrs-chat-call-btn:hover {
+    background: #302c51;
+}
+
+.wrs-chat-page-link {
+    display: inline-block;
+    margin-top: 8px;
+    color: #ff6015;
+    font-weight: 600;
+    font-size: 13px;
+}

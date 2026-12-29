@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="assets/css/bootstrap.min.css">
+    <link rel="stylesheet" href="assets/css/icofont.min.css">
+    <link rel="stylesheet" href="assets/css/style.css">
+    <link rel="stylesheet" href="assets/css/responsive.css">
+    <link rel="stylesheet" href="assets/css/wrs-custom.css">
+    <title>Worker Recommendation System - Live Demo</title>
+    <link rel="icon" type="image/png" href="assets/img/favicon.png">
+</head>
+<body>
+    <div id="wrsHeader"></div>
+
+    <div class="page-title-area title-bg-eight wrs-hero">
+        <div class="container">
+            <div class="banner-content">
+                <h1>Find Trusted Local Workers in Minutes</h1>
+                <p>Browse skilled electricians, plumbers, carpenters, housekeepers, and more near your location.</p>
+                <div class="wrs-hero-actions">
+                    <a class="common-btn banner-btn" href="login.html">Worker Login</a>
+                    <a class="common-btn banner-btn" href="reg.html">Register as Worker</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <section class="wrs-search-section">
+        <div class="container">
+            <div class="section-title">
+                <h2>Search Worker</h2>
+                <p>Filter by skill category and city to find the right worker for your task.</p>
+            </div>
+            <div class="row justify-content-center">
+                <div class="col-lg-10">
+                    <div class="wrs-search-box">
+                        <form action="worker_category.html" method="GET">
+                            <div class="row g-3 align-items-center">
+                                <div class="col-md-5">
+                                    <select class="form-control" name="category_id" id="catSelect">
+                                        <option value="">All Worker Categories</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-5">
+                                    <select class="form-control" name="location_id" id="locSelect">
+                                        <option value="">All Locations</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="submit" class="btn wrs-search-btn">Search</button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="team-area four pt-100 pb-70">
+        <div class="container">
+            <div class="section-title">
+                <h2>Worker Categories</h2>
+                <p>Select a category to view available workers.</p>
+            </div>
+            <div class="row" id="catGrid"></div>
+        </div>
+    </section>
+
+    <div id="wrsFooter"></div>
+
+    <script src="assets/js/wrs-demo.js"></script>
+    <script>
+        WRS_DEMO.renderChrome(false);
+        var catSelect = document.getElementById('catSelect');
+        var locSelect = document.getElementById('locSelect');
+        var catGrid = document.getElementById('catGrid');
+
+        WRS_DEMO.getCategories().forEach(function (c) {
+            var opt = document.createElement('option');
+            opt.value = c.category_id;
+            opt.textContent = c.category_name;
+            catSelect.appendChild(opt);
+
+            var col = document.createElement('div');
+            col.className = 'col-sm-6 col-lg-4';
+            col.innerHTML =
+                '<a href="worker_category.html?category_id=' + c.category_id + '">' +
+                '<div class="wrs-category-card">' +
+                '<div class="wrs-category-icon"><i class="icofont-worker"></i></div>' +
+                '<h3>' + WRS_DEMO.esc(c.category_name) + '</h3>' +
+                '<span>View Workers &rarr;</span>' +
+                '</div></a>';
+            catGrid.appendChild(col);
+        });
+
+        WRS_DEMO.getLocations().forEach(function (l) {
+            var opt = document.createElement('option');
+            opt.value = l.location_id;
+            opt.textContent = l.location_name;
+            locSelect.appendChild(opt);
+        });
+    </script>
+</body>
+</html>

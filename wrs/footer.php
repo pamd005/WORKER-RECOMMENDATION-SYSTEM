@@ -70,16 +70,20 @@
     <div id="wrsChatWindow" class="wrs-chat-window" role="dialog" aria-label="Worker Assistant Chat">
         <div class="wrs-chat-header">
             <h4>Worker Assistant</h4>
-            <button type="button" id="wrsChatClose" class="wrs-chat-close" aria-label="Close">&times;</button>
+            <div style="display:flex;align-items:center;gap:10px;">
+                <button type="button" id="wrsChatClear" class="wrs-chat-clear" aria-label="Clear chat">Clear</button>
+                <button type="button" id="wrsChatClose" class="wrs-chat-close" aria-label="Close">&times;</button>
+            </div>
         </div>
         <div id="wrsChatMessages" class="wrs-chat-messages">
             <div class="wrs-chat-msg bot">
-                Hi! Ask me to find a worker by skill or city (e.g. "electrician in Kolhapur").
+                Hi! Ask me to find a worker by skill, problem, or city (e.g. "my tap is leaking in Pune" or "electrician in Kolhapur").
             </div>
         </div>
         <div class="wrs-chat-chips">
             <button type="button" class="wrs-chat-chip" data-q="electrician in Kolhapur">Electrician in Kolhapur</button>
             <button type="button" class="wrs-chat-chip" data-q="plumber in Pune">Plumber in Pune</button>
+            <button type="button" class="wrs-chat-chip" data-q="show all workers">All Workers</button>
             <button type="button" class="wrs-chat-chip" data-q="show categories">Categories</button>
         </div>
         <form id="wrsChatForm" class="wrs-chat-input-row">

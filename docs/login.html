@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="assets/css/bootstrap.min.css">
+    <link rel="stylesheet" href="assets/css/icofont.min.css">
+    <link rel="stylesheet" href="assets/css/style.css">
+    <link rel="stylesheet" href="assets/css/responsive.css">
+    <link rel="stylesheet" href="assets/css/wrs-custom.css">
+    <title>Login - Worker Recommendation System</title>
+    <link rel="icon" type="image/png" href="assets/img/favicon.png">
+</head>
+<body>
+    <div id="wrsHeader"></div>
+
+    <section class="wrs-auth-section">
+        <div class="container">
+            <div class="row justify-content-center">
+                <div class="col-md-7 col-lg-5">
+                    <div class="wrs-panel">
+                        <h2 class="text-center">Worker Login</h2>
+                        <p class="text-center text-muted mb-4">Sign in with your registered mobile number.</p>
+                        <div id="loginAlert"></div>
+                        <form id="loginForm">
+                            <div class="form-group">
+                                <label for="mobile">Mobile Number</label>
+                                <input type="text" class="form-control" id="mobile" value="9876543210" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="password">Password</label>
+                                <input type="password" class="form-control" id="password" value="password" required>
+                            </div>
+                            <button type="submit" class="btn wrs-btn-primary w-100 mt-2">Login</button>
+                        </form>
+                        <div class="text-center mt-4">
+                            <span class="text-muted">New user?</span>
+                            <a href="reg.html" style="color: #ff6015; font-weight: 600;">Register Now</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div id="wrsFooter"></div>
+
+    <script src="assets/js/wrs-demo.js"></script>
+    <script>
+        WRS_DEMO.renderChrome(false);
+        var alertEl = document.getElementById('loginAlert');
+        if (new URLSearchParams(window.location.search).get('registered')) {
+            alertEl.innerHTML = '<div class="alert alert-success">Registration successful! Please sign in.</div>';
+        }
+        document.getElementById('loginForm').addEventListener('submit', function (e) {
+            e.preventDefault();
+            var ok = WRS_DEMO.login(document.getElementById('mobile').value, document.getElementById('password').value);
+            if (ok) {
+                window.location.href = 'dashboard.html?status=success';
+            } else {
+                alertEl.innerHTML = '<div class="alert alert-danger">Wrong mobile number or password. Try 9876543210 / password.</div>';
+            }
+        });
+    </script>
+</body>
+</html>

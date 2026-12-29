@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="assets/css/bootstrap.min.css">
+    <link rel="stylesheet" href="assets/css/icofont.min.css">
+    <link rel="stylesheet" href="assets/css/style.css">
+    <link rel="stylesheet" href="assets/css/responsive.css">
+    <link rel="stylesheet" href="assets/css/wrs-custom.css">
+    <title>Register - Worker Recommendation System</title>
+    <link rel="icon" type="image/png" href="assets/img/favicon.png">
+</head>
+<body>
+    <div id="wrsHeader"></div>
+
+    <section class="wrs-auth-section">
+        <div class="container">
+            <div class="row justify-content-center">
+                <div class="col-md-7 col-lg-5">
+                    <div class="wrs-panel">
+                        <h2 class="text-center">Worker Registration</h2>
+                        <p class="text-center text-muted mb-4">Create an account to list your skills and location.</p>
+                        <div id="regAlert"></div>
+                        <form id="regForm">
+                            <div class="form-group">
+                                <label for="name">Full Name</label>
+                                <input type="text" class="form-control" id="name" placeholder="Enter your full name" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="mobile">Mobile Number</label>
+                                <input type="text" class="form-control" id="mobile" placeholder="10-15 digit mobile number" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="password">Password</label>
+                                <input type="password" class="form-control" id="password" placeholder="Create password (min 6 chars)" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="confirm_password">Confirm Password</label>
+                                <input type="password" class="form-control" id="confirm_password" placeholder="Re-enter password" required>
+                            </div>
+                            <button type="submit" class="btn wrs-btn-primary w-100 mt-2">Register</button>
+                        </form>
+                        <div class="text-center mt-4">
+                            <span class="text-muted">Already have an account?</span>
+                            <a href="login.html" style="color: #ff6015; font-weight: 600;">Login Now</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div id="wrsFooter"></div>
+
+    <script src="assets/js/wrs-demo.js"></script>
+    <script>
+        WRS_DEMO.renderChrome(false);
+        document.getElementById('regForm').addEventListener('submit', function (e) {
+            e.preventDefault();
+            var alertEl = document.getElementById('regAlert');
+            var p1 = document.getElementById('password').value;
+            var p2 = document.getElementById('confirm_password').value;
+            if (p1 !== p2) {
+                alertEl.innerHTML = '<div class="alert alert-danger">Passwords do not match.</div>';
+                return;
+            }
+            var res = WRS_DEMO.register(document.getElementById('name').value, document.getElementById('mobile').value, p1);
+            if (res.ok) {
+                window.location.href = 'login.html?registered=1';
+            } else if (res.reason === 'exists') {
+                alertEl.innerHTML = '<div class="alert alert-danger">User already exists. Please use another mobile number.</div>';
+            } else {
+                alertEl.innerHTML = '<div class="alert alert-warning">Enter a valid 10-15 digit mobile number and password (min 6 chars).</div>';
+            }
+        });
+    </script>
+</body>
+</html>
